@@ -9,8 +9,8 @@ const geistSans = Geist({
 });
 
 export const metadata: Metadata = {
-  title: "Readery admin",
-  description: "Readery admin page for update db",
+  title: "Class note",
+  description: "class note",
 };
 
 export default function RootLayout({

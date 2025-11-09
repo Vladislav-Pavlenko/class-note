@@ -1,156 +1,190 @@
 "use client";
-import { Formik, Form, Field } from "formik";
+import { useEffect, useState } from "react";
 import styles from "./page.module.css";
-import * as Yup from "yup";
-import { useId } from "react";
-import axios from "axios";
 
-interface FormikValues {
-  title: string;
-  description: string;
-  genre: string;
-  author: string;
-  image: File | null;
-  pdf: File | null;
+type WeekDay =
+  | "MONDAY"
+  | "TUESDAY"
+  | "WEDNESDAY"
+  | "THURSDAY"
+  | "FRIDAY"
+  | "SATURDAY";
+
+interface Subject {
+  id?: number;
+  name: string;
+  homework: string;
+  order: number;
+}
+interface Day {
+  id?: number;
+  date: string;
+  dayOfWeek: WeekDay;
+  subjects: Subject[];
+  weekId?: number;
 }
 
-export default function Home() {
-  const fieldId = {
-    title: useId(),
-    description: useId(),
-    genre: useId(),
-    author: useId(),
-    image: useId(),
-    pdf: useId(),
+const weekDayNames: Record<WeekDay, string> = {
+  MONDAY: "Понеділок",
+  TUESDAY: "Вівторок",
+  WEDNESDAY: "Середа",
+  THURSDAY: "Четвер",
+  FRIDAY: "П’ятниця",
+  SATURDAY: "Субота",
+};
+
+export default function DiaryPage() {
+  const [days, setDays] = useState<Day[]>([]);
+  const [weekId, setWeekId] = useState<number | null>(null);
+  const today = new Date().toISOString().split("T")[0];
+
+  useEffect(() => {
+    loadWeek();
+  }, []);
+
+  const loadWeek = async (week?: number | null) => {
+    const params = week ? `?weekId=${week}` : "";
+    const res = await fetch(`/api/days${params}`);
+    const data = await res.json();
+    setDays(data.data || []);
+    if (data.data.length) setWeekId(data.data[0].weekId);
   };
 
-  const bookSchema = Yup.object({
-    title: Yup.string()
-      .min(2, "Title must be at least 2 character")
-      .max(150, "Title must be at most 150 character")
-      .required("Title is required"),
-    description: Yup.string()
-      .min(10, "Description must be at least 10 character")
-      .max(1000, "Description must be at most 1000 character")
-      .required("Description is required"),
-    genre: Yup.string()
-      .min(2, "Genre must be at least 2 character")
-      .max(100, "Genre must be at most 100 character")
-      .required("Genre is required"),
-    author: Yup.string()
-      .min(2, "Author must be at least 2 character")
-      .max(100, "Author must be at most 100 character")
-      .required("Author is required"),
-  });
-
-  const handleSubmit = async (values: FormikValues) => {
-    const formData = new FormData();
-    formData.append("title", values.title);
-    formData.append("description", values.description);
-    formData.append("genre", values.genre);
-    formData.append("author", values.author);
-    if (values.image) formData.append("image", values.image);
-    if (values.pdf) formData.append("pdf", values.pdf);
-
-    try {
-      const response = await axios.post("/api/books", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      console.log("✅ Success:", response.data);
-    } catch (error) {
-      console.error("❌ Error:", error);
-    }
+  const updateDay = async (day: Day) => {
+    if (!day.id) return;
+    await fetch(`/api/days?id=${day.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(day),
+    });
+    setDays((prev) =>
+      prev.map((d) => (d.id === day.id ? { ...d, ...day } : d)),
+    );
   };
+
+  const deleteDay = async (dayId?: number) => {
+    if (!dayId) return;
+    const res = await fetch(`/api/days?id=${dayId}`, { method: "DELETE" });
+    const data = await res.json();
+    if (data.deletedId)
+      setDays((prev) => prev.filter((d) => d.id !== data.deletedId));
+  };
+
+  const handleChangeSubject = (
+    dayIndex: number,
+    subjIndex: number,
+    field: "name" | "homework",
+    value: string,
+  ) => {
+    const newDays = [...days];
+    newDays[dayIndex].subjects[subjIndex][field] = value;
+    setDays(newDays);
+  };
+
+  const createNewWeek = async () => {
+    const weekdays: WeekDay[] = [
+      "MONDAY",
+      "TUESDAY",
+      "WEDNESDAY",
+      "THURSDAY",
+      "FRIDAY",
+      "SATURDAY",
+    ];
+    const startDate = new Date();
+    const daysData = weekdays.map((d, i) => {
+      const date = new Date(startDate);
+      date.setDate(startDate.getDate() + i);
+      return {
+        date: date.toISOString().split("T")[0],
+        dayOfWeek: d,
+        subjects: Array.from({ length: 8 }, (_, j) => ({
+          name: "",
+          homework: "",
+          order: j + 1,
+        })),
+      };
+    });
+
+    const res = await fetch("/api/days", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ days: daysData }),
+    });
+    const data = await res.json();
+    setWeekId(data.weekId);
+    loadWeek(data.weekId);
+  };
+
   return (
-    <main>
-      <Formik
-        initialValues={{
-          title: "",
-          description: "",
-          genre: "",
-          author: "",
-          image: null,
-          pdf: null,
-        }}
-        onSubmit={handleSubmit}
-        validationSchema={bookSchema}
-      >
-        {({ setFieldValue }) => (
-          <Form className={styles.form}>
-            <label className={styles.label} htmlFor={fieldId.title}>
-              <span className={styles.title}>Title</span>
-              <Field
-                className={styles.field}
-                name="title"
-                type="text"
-                id={fieldId.title}
-              />
-            </label>
+    <main className={styles.container}>
+      <nav className={styles.buttons}>
+        <button
+          onClick={() => loadWeek((weekId || 1) - 1)}
+          className={styles.button}
+        >
+          Попередній тиждень
+        </button>
+        <button
+          onClick={() => loadWeek((weekId || 1) + 1)}
+          className={styles.button}
+        >
+          Наступний тиждень
+        </button>
+        <button onClick={createNewWeek} className={styles.buttonPrimary}>
+          Новий тиждень
+        </button>
+      </nav>
 
-            <label className={styles.label} htmlFor={fieldId.description}>
-              <span className={styles.title}>Description</span>
-              <Field
-                className={styles.field}
-                name="description"
-                type="text"
-                id={fieldId.description}
-              />
-            </label>
+      {days.map((day, i) => (
+        <section
+          key={day.id || i}
+          className={`${styles.dayForm} ${day.date === today ? styles.today : ""}`}
+        >
+          <header className={styles.dayHeader}>
+            <h2>
+              {weekDayNames[day.dayOfWeek]} -{" "}
+              {day.date ? new Date(day.date).toLocaleDateString("uk-UA") : ""}
+            </h2>
+            <div>
+              <button
+                onClick={() => updateDay(day)}
+                className={styles.submitButton}
+              >
+                Оновити
+              </button>
+              <button
+                onClick={() => deleteDay(day.id)}
+                className={styles.buttonDanger}
+              >
+                Видалити
+              </button>
+            </div>
+          </header>
 
-            <label className={styles.label} htmlFor={fieldId.genre}>
-              <span className={styles.title}>Genre</span>
-              <Field
-                className={styles.field}
-                name="genre"
-                type="text"
-                id={fieldId.genre}
-              />
-            </label>
-
-            <label className={styles.label} htmlFor={fieldId.author}>
-              <span className={styles.title}>Author</span>
-              <Field
-                className={styles.field}
-                name="author"
-                type="text"
-                id={fieldId.author}
-              />
-            </label>
-
-            <label className={styles.label} htmlFor={fieldId.image}>
-              <span className={styles.title}>Image</span>
-              <input
-                className={styles.field}
-                name="image"
-                type="file"
-                accept="image/*"
-                id={fieldId.image}
-                onChange={(event) => {
-                  setFieldValue("image", event.currentTarget.files?.[0]);
-                }}
-              />
-            </label>
-
-            <label className={styles.label} htmlFor={fieldId.pdf}>
-              <span className={styles.title}>PDF</span>
-              <input
-                className={styles.field}
-                name="pdf"
-                type="file"
-                accept="application/pdf"
-                id={fieldId.pdf}
-                onChange={(event) => {
-                  setFieldValue("pdf", event.currentTarget.files?.[0]);
-                }}
-              />
-            </label>
-
-            <button className={styles.button} type="submit">
-              Submit
-            </button>
-          </Form>
-        )}
-      </Formik>
+          <div className={styles.subjectGrid}>
+            {day.subjects.map((subj, j) => (
+              <div key={j} className={styles.subjectInput}>
+                <input
+                  className={styles.input}
+                  placeholder="Предмет"
+                  value={subj.name}
+                  onChange={(e) =>
+                    handleChangeSubject(i, j, "name", e.target.value)
+                  }
+                />
+                <input
+                  className={styles.input}
+                  placeholder="Домашнє завдання"
+                  value={subj.homework}
+                  onChange={(e) =>
+                    handleChangeSubject(i, j, "homework", e.target.value)
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
     </main>
   );
 }

@@ -8,14 +8,36 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model Book {
-  id          Int      @id @default(autoincrement())
-  title       String
-  description String
-  genre       String
-  author      String
-  pdfUrl      String
-  imageUrl    String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+model Week {
+  id    Int      @id @default(autoincrement())
+  start DateTime
+  end   DateTime
+  days  Day[]
+}
+
+model Day {
+  id        Int       @id @default(autoincrement())
+  date      DateTime
+  dayOfWeek WeekDay
+  subjects  Subject[]
+  week      Week      @relation(fields: [weekId], references: [id])
+  weekId    Int
+}
+
+model Subject {
+  id       Int     @id @default(autoincrement())
+  name     String
+  order    Int
+  homework String?
+  day      Day     @relation(fields: [dayId], references: [id])
+  dayId    Int
+}
+
+enum WeekDay {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
 }
