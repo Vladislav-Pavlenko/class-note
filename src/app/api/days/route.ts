@@ -3,17 +3,48 @@ import { prisma } from "../prisma/prisma";
 
 export const config = { api: { bodyParser: false } };
 
-// GET /api/days?weekId=1
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
+
     const weekId = searchParams.get("weekId")
       ? Number(searchParams.get("weekId"))
       : undefined;
 
+    const q = searchParams.get("q") || ""; // пошук
+    const subjectName = searchParams.get("subject") || "";
+    const date = searchParams.get("date") || "";
+
     const days = await prisma.day.findMany({
-      where: weekId ? { weekId } : {},
-      include: { subjects: { orderBy: { order: "asc" } } },
+      where: {
+        ...(weekId ? { weekId } : {}),
+
+        ...(date ? { date: new Date(date) } : {}),
+
+        subjects: {
+          some: {
+            AND: [
+              q
+                ? {
+                    OR: [
+                      { name: { contains: q, mode: "insensitive" } },
+                      { homework: { contains: q, mode: "insensitive" } },
+                    ],
+                  }
+                : {},
+
+              subjectName
+                ? { name: { equals: subjectName, mode: "insensitive" } }
+                : {},
+            ],
+          },
+        },
+      },
+
+      include: {
+        subjects: { orderBy: { order: "asc" } },
+      },
+
       orderBy: { date: "asc" },
     });
 
